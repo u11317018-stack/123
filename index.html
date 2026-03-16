@@ -1,0 +1,175 @@
+<!<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動音頻視覺化播放器</title>
+    <style>
+        /* 基礎樣式設定 */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0a0a0a;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 畫布樣式：滿版背景感 */
+        #visualizer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* 按鈕樣式 */
+        #playButton {
+            position: relative;
+            z-index: 10;
+            padding: 20px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #fff;
+            background: linear-gradient(45deg, #ff4757, #ff6b81);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        #playButton:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(255, 71, 87, 0.7);
+        }
+
+        #playButton:active {
+            transform: scale(0.95);
+        }
+
+        /* 提示文字 */
+        .status {
+            position: absolute;
+            bottom: 20px;
+            z-index: 10;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="visualizer"></canvas>
+    <button id="playButton">點擊開始播放</button>
+    <div class="status">音訊來源：soundInteractive/music.mp3</div>
+
+    <audio id="audioSource" src="soundInteractive/music.mp3"></audio>
+
+    <script>
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+        const btn = document.getElementById('playButton');
+        const audio = document.getElementById('audioSource');
+
+        let audioContext;
+        let analyser;
+        let source;
+        let dataArray;
+        let animationId;
+
+        // 初始化畫布大小
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function initAudio() {
+            // 建立音訊上下文
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // 建立分析器
+            analyser = audioContext.createAnalyser();
+            
+            // 將音頻標籤連結到 API
+            source = audioContext.createMediaElementSource(audio);
+            source.connect(analyser);
+            analyser.connect(audioContext.destination);
+
+            // 設定 FFT 大小（決定頻率條的數量，必須是 2 的次方）
+            analyser.fftSize = 256;
+            const bufferLength = analyser.frequencyBinCount;
+            dataArray = new Uint8Array(bufferLength);
+        }
+
+        function draw() {
+            animationId = requestAnimationFrame(draw);
+            
+            // 取得當前的頻率數據
+            analyser.getByteFrequencyData(dataArray);
+
+            // 繪製背景半透明遮罩（產生殘影效果）
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const barWidth = (canvas.width / dataArray.length) * 2.5;
+            let barHeight;
+            let x = 0;
+
+            for (let i = 0; i < dataArray.length; i++) {
+                barHeight = dataArray[i] * 1.5; // 放大波動程度
+
+                // 顏色隨高度變化 (HSL 較容易做出彩虹感)
+                const hue = i * 2; 
+                ctx.fillStyle = `hsl(${hue}, 80%, 60%)`;
+
+                // 繪製對稱的視覺化條
+                // 下方條
+                ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                // 上方對稱條 (選擇性開啟)
+                // ctx.fillRect(x, 0, barWidth, barHeight);
+
+                x += barWidth + 1;
+            }
+        }
+
+        btn.addEventListener('click', function() {
+            // 首次點擊時初始化
+            if (!audioContext) {
+                initAudio();
+                draw();
+            }
+
+            // 處理瀏覽器的自動播放政策
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+
+            if (audio.paused) {
+                audio.play();
+                this.innerText = "暫停播放";
+            } else {
+                audio.pause();
+                this.innerText = "繼續播放";
+            }
+        });
+
+        // 當音樂結束時重置按鈕
+        audio.onended = () => {
+            btn.innerText = "再次播放";
+            cancelAnimationFrame(animationId);
+        };
+    </script>
+</body>
+</html>
